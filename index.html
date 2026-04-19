@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GI Disease Classifier — Swin Transformer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #f4f6f9;
+    color: #1a1a2e;
+    min-height: 100vh;
+    padding: 2rem 1rem;
+  }
+
+  .container { max-width: 960px; margin: 0 auto; }
+
+  /* Header */
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 2rem; flex-wrap: wrap; gap: 12px;
+  }
+  .header-title { font-size: 22px; font-weight: 600; color: #1a1a2e; }
+  .header-sub   { font-size: 13px; color: #6b7280; margin-top: 3px; }
+  .badge-model {
+    background: #e0f2fe; color: #0369a1;
+    font-size: 12px; font-weight: 600; padding: 4px 12px;
+    border-radius: 20px; letter-spacing: 0.3px;
+  }
+
+  /* Grid */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+
+  /* Cards */
+  .card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 1.5rem;
+    border: 1px solid #e5e7eb;
+  }
+  .card-title {
+    font-size: 13px; font-weight: 600; color: #6b7280;
+    text-transform: uppercase; letter-spacing: 0.6px;
+    margin-bottom: 1rem;
+  }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 2px dashed #d1d5db;
+    border-radius: 12px;
+    padding: 2rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .upload-zone:hover, .upload-zone.drag {
+    border-color: #3b82f6;
+    background: #eff6ff;
+  }
+  .upload-zone.has-image { padding: 0.5rem; }
+  .upload-icon {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: #f3f4f6;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 12px;
+  }
+  .upload-text  { font-size: 14px; color: #6b7280; }
+  .upload-sub   { font-size: 12px; color: #9ca3af; margin-top: 5px; }
+  #thumb {
+    display: none; max-height: 200px; border-radius: 10px;
+    object-fit: contain; width: 100%;
+  }
+
+  /* Analyse button */
+  .btn-analyse {
+    width: 100%; margin-top: 14px;
+    padding: 12px;
+    background: #1d4ed8; color: #fff;
+    border: none; border-radius: 10px;
+    font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s, transform 0.1s;
+  }
+  .btn-analyse:hover   { background: #1e40af; }
+  .btn-analyse:active  { transform: scale(0.98); }
+  .btn-analyse:disabled { background: #93c5fd; cursor: not-allowed; }
+
+  /* Server status */
+  .status-row {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 14px; font-size: 12px; color: #6b7280;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #d1d5db; flex-shrink: 0;
+  }
+  .dot.green  { background: #22c55e; }
+  .dot.red    { background: #ef4444; }
+  .dot.pulse  { animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* Results */
+  .result-placeholder {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    height: 100%; min-height: 260px;
+    color: #9ca3af; font-size: 14px; gap: 10px;
+  }
+
+  .top-result {
+    background: #f0fdf4; border: 1px solid #bbf7d0;
+    border-radius: 10px; padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .top-label  { font-size: 12px; color: #15803d; font-weight: 600; }
+  .top-class  { font-size: 24px; font-weight: 700; color: #14532d; margin: 4px 0 2px; }
+  .top-conf   { font-size: 13px; color: #16a34a; }
+
+  /* Bars */
+  .bar-row { margin-bottom: 9px; }
+  .bar-meta {
+    display: flex; justify-content: space-between;
+    font-size: 12px; margin-bottom: 3px;
+    color: #374151;
+  }
+  .bar-bg   { background: #f3f4f6; border-radius: 99px; height: 7px; overflow: hidden; }
+  .bar-fill { height: 7px; border-radius: 99px; transition: width 0.5s ease; }
+
+  /* Classes footer */
+  .classes-section { margin-top: 20px; }
+  .classes-title { font-size: 13px; font-weight: 600; color: #6b7280; margin-bottom: 10px; }
+  .classes-grid  { display: flex; flex-wrap: wrap; gap: 7px; }
+  .cls-tag {
+    font-size: 12px; padding: 4px 10px;
+    border-radius: 20px; border: 1px solid #e5e7eb;
+    background: #f9fafb; color: #374151;
+  }
+
+  /* Error toast */
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c;
+    padding: 10px 20px; border-radius: 10px; font-size: 13px;
+    display: none; z-index: 999;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="header">
+    <div>
+      <div class="header-title">GI Disease Classifier</div>
+      <div class="header-sub">Capsule endoscopy · 10-class classification</div>
+    </div>
+    <span class="badge-model">Swin Transformer Base</span>
+  </div>
+
+  <div class="grid">
+
+    <!-- LEFT: Upload -->
+    <div class="card">
+      <div class="card-title">Upload Image</div>
+
+      <div class="upload-zone" id="dropzone"
+           onclick="document.getElementById('fileInput').click()"
+           ondragover="event.preventDefault();this.classList.add('drag')"
+           ondragleave="this.classList.remove('drag')"
+           ondrop="handleDrop(event)">
+        <div id="preview-wrap">
+          <div class="upload-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+                 stroke="#9ca3af" stroke-width="1.8">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <div class="upload-text">Drop an endoscopy image here</div>
+          <div class="upload-sub">JPG or PNG · or click to browse</div>
+        </div>
+        <img id="thumb" alt="preview">
+      </div>
+
+      <input type="file" id="fileInput" accept="image/*"
+             style="display:none" onchange="handleFile(this.files[0])">
+
+      <button class="btn-analyse" id="run-btn" onclick="runPrediction()">
+        Analyse Image
+      </button>
+
+      <div class="status-row">
+        <div class="dot pulse" id="status-dot"></div>
+        <span id="status-text">Checking server...</span>
+      </div>
+    </div>
+
+    <!-- RIGHT: Results -->
+    <div class="card" id="results-card">
+
+      <div class="card-title">Results</div>
+
+      <div class="result-placeholder" id="placeholder">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none"
+             stroke="#d1d5db" stroke-width="1.2">
+          <circle cx="11" cy="11" r="8"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <span>Upload an image and click Analyse</span>
+      </div>
+
+      <div id="results-content" style="display:none;">
+
+        <div class="top-result">
+          <div class="top-label">Top Prediction</div>
+          <div class="top-class" id="top-class">—</div>
+          <div class="top-conf"  id="top-conf">—</div>
+        </div>
+
+        <div class="card-title" style="margin-bottom: 10px;">All Classes</div>
+        <div id="bars-container"></div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Classes footer -->
+  <div class="classes-section">
+    <div class="classes-title">10 Classification Classes</div>
+    <div class="classes-grid">
+      <span class="cls-tag">Angioectasia</span>
+      <span class="cls-tag">Bleeding</span>
+      <span class="cls-tag">Erosion</span>
+      <span class="cls-tag">Erythema</span>
+      <span class="cls-tag">Foreign Body</span>
+      <span class="cls-tag">Lymphangiectasia</span>
+      <span class="cls-tag">Normal</span>
+      <span class="cls-tag">Polyp</span>
+      <span class="cls-tag">Ulcer</span>
+      <span class="cls-tag">Worms</span>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'http://localhost:8000';
+let hasImage = false;
+
+const BAR_COLORS = [
+  '#2563eb','#16a34a','#d97706','#dc2626',
+  '#7c3aed','#0891b2','#be185d','#15803d',
+  '#b45309','#4b5563'
+];
+
+// ── Server health check ───────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const r = await fetch(API + '/health', { signal: AbortSignal.timeout(3000) });
+    if (r.ok) {
+      setStatus('green', 'Server online · Swin-Base loaded');
+    } else {
+      setStatus('red', 'Server error');
+    }
+  } catch {
+    setStatus('red', 'Server offline — run: uvicorn app:app --reload');
+  }
+}
+
+function setStatus(color, text) {
+  const dot  = document.getElementById('status-dot');
+  const span = document.getElementById('status-text');
+  dot.className  = 'dot ' + color;
+  span.innerText = text;
+}
+
+// ── File handling ─────────────────────────────────────────────────────────
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropzone').classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) handleFile(f);
+}
+
+function handleFile(file) {
+  if (!file) return;
+  hasImage = true;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const thumb = document.getElementById('thumb');
+    const wrap  = document.getElementById('preview-wrap');
+    thumb.src          = e.target.result;
+    thumb.style.display = 'block';
+    wrap.style.display  = 'none';
+    document.getElementById('dropzone').classList.add('has-image');
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── Run prediction ────────────────────────────────────────────────────────
+async function runPrediction() {
+  if (!hasImage) {
+    showToast('Please upload an image first.');
+    return;
+  }
+
+  const file = document.getElementById('fileInput').files[0];
+  if (!file) {
+    showToast('Please select a file via the browse button.');
+    return;
+  }
+
+  const btn = document.getElementById('run-btn');
+  btn.disabled   = true;
+  btn.innerText  = 'Analysing...';
+
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await fetch(API + '/predict', {
+      method: 'POST',
+      body:   formData
+    });
+
+    if (!response.ok) {
+      const err = await response.text();
+      showToast('Server error: ' + err);
+      return;
+    }
+
+    const data = await response.json();
+    displayResults(data);
+
+  } catch (err) {
+    showToast('Could not reach server. Is uvicorn running?');
+    console.error(err);
+  } finally {
+    btn.disabled  = false;
+    btn.innerText = 'Analyse Image';
+  }
+}
+
+// ── Display results ───────────────────────────────────────────────────────
+function displayResults(data) {
+  document.getElementById('placeholder').style.display      = 'none';
+  document.getElementById('results-content').style.display  = 'block';
+
+  document.getElementById('top-class').innerText = data.top_prediction;
+  document.getElementById('top-conf').innerText  = data.confidence.toFixed(1) + '% confidence';
+
+  const sorted = data.all_predictions;
+  const html = sorted.map((item, i) => `
+    <div class="bar-row">
+      <div class="bar-meta">
+        <span>${item.class}</span>
+        <span>${(item.probability * 100).toFixed(1)}%</span>
+      </div>
+      <div class="bar-bg">
+        <div class="bar-fill"
+             style="width:${Math.round(item.probability * 100)}%;
+                    background:${BAR_COLORS[i % BAR_COLORS.length]};">
+        </div>
+      </div>
+    </div>`).join('');
+
+  document.getElementById('bars-container').innerHTML = html;
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.innerText    = msg;
+  t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 3500);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────
+checkHealth();
+setInterval(checkHealth, 10000);
+</script>
+</body>
+</html>

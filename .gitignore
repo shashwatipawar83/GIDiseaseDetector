@@ -1,0 +1,9 @@
+# Ignore model files
+*.pth
+*.h5
+*.pt
+
+# Ignore datasets
+data/
+dataset/
+*.zip
